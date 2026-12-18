@@ -34,7 +34,7 @@ const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
 // ===================================================
-// 2. STATE APLIKASI & DATA DEFAULT BERSIH (SALDO Rp0)
+// 2. STATE APLIKASI (BERSIH TANPA DATA DUMMY)
 // ===================================================
 let currentUser = null;
 let unsubscribeDoc = null;
@@ -43,8 +43,7 @@ let html5QrCode = null;
 let isScanning = false;
 
 const defaultUserData = () => ({
-  listenerEnabled: true,
-  wallets: [], // User sendiri yang menentukan & menghubungkan
+  wallets: [],
   transactions: []
 });
 
@@ -61,6 +60,7 @@ function formatRupiah(num) {
 
 function showToast(msg) {
   const toast = document.getElementById('toast');
+  if (!toast) return;
   document.getElementById('toast-message').innerText = msg;
   toast.classList.remove('hidden');
   setTimeout(() => toast.classList.add('hidden'), 3500);
@@ -74,7 +74,6 @@ async function saveToFirestore() {
   try {
     const userRef = doc(db, "users", currentUser.uid);
     await setDoc(userRef, {
-      listenerEnabled: state.listenerEnabled,
       wallets: state.wallets,
       transactions: state.transactions
     }, { merge: true });
@@ -92,7 +91,8 @@ onAuthStateChanged(auth, async (user) => {
     currentUser = user;
     authScreen.classList.add('hidden');
     mainApp.classList.remove('hidden');
-    document.getElementById('user-badge').innerText = user.displayName || user.email;
+    const badge = document.getElementById('user-badge');
+    if (badge) badge.innerText = user.displayName || user.email;
 
     const userRef = doc(db, "users", user.uid);
     if (unsubscribeDoc) unsubscribeDoc();
@@ -102,12 +102,10 @@ onAuthStateChanged(auth, async (user) => {
       async (snapshot) => {
         if (snapshot.exists()) {
           const data = snapshot.data();
-          state.listenerEnabled = data.listenerEnabled ?? true;
           state.wallets = data.wallets || [];
           state.transactions = data.transactions || [];
         } else {
           const initial = defaultUserData();
-          state.listenerEnabled = initial.listenerEnabled;
           state.wallets = initial.wallets;
           state.transactions = initial.transactions;
           await saveToFirestore();
@@ -188,11 +186,14 @@ document.getElementById('google-login-btn').onclick = async () => {
   }
 };
 
-document.getElementById('btn-logout').onclick = async () => {
-  await stopQRScanner();
-  await signOut(auth);
-  showToast('Anda berhasil keluar.');
-};
+const btnLogoutHeader = document.getElementById('btn-logout');
+if (btnLogoutHeader) {
+  btnLogoutHeader.onclick = async () => {
+    await stopQRScanner();
+    await signOut(auth);
+    showToast('Anda berhasil keluar.');
+  };
+}
 
 function translateAuthError(code) {
   const map = {
@@ -235,7 +236,7 @@ async function startQRScanner() {
     isScanning = false;
     console.warn('Camera error:', err);
     if (statusEl) {
-      statusEl.innerText = 'Kamera tidak dapat diakses (izinkan kamera atau gunakan HTTPS/localhost). Anda tetap bisa menempel string QRIS di bawah.';
+      statusEl.innerText = 'Kamera tidak dapat diakses. Izinkan akses kamera dan pastikan aplikasi dibuka melalui HTTPS atau localhost.';
     }
   }
 }
@@ -270,44 +271,8 @@ function parseEMVCo(qrString) {
   return result;
 }
 
-const presetQRIS = [
-  { label: 'Kopi Tuku (Dinamis)', qris: '0002010102125405250005909Kopi Tuku6006Malang6304ABCD' },
-  { label: 'Indomaret (Dinamis)', qris: '0002010102125405625005909Indomaret6006Malang6304EFGH' },
-  { label: 'Warung Bakso (Statis)', qris: '0002010102115912Warung Bakso6006Malang6304IJKL' }
-];
-
 // ===================================================
-// 6. NOTIFICATION LISTENER & REGEX PARSER
-// ===================================================
-async function parseNotificationText(text, walletId) {
-  if (!state.listenerEnabled) return showToast('Auto-Detect sedang nonaktif di tab Integrasi.');
-  if (!state.wallets.length) {
-    showToast('Hubungkan e-wallet atau m-banking dulu di tab Integrasi.');
-    return switchTab('integrations');
-  }
-
-  const wallet = state.wallets.find(w => w.id === walletId) || state.wallets[0];
-  if (!wallet || !wallet.enabled) return showToast(`Pemantauan untuk ${wallet ? wallet.name : 'aplikasi'} dimatikan.`);
-
-  const amountMatch = text.match(/Rp\s?([\d.,]+)/i);
-  const amount = amountMatch ? parseInt(amountMatch[1].replace(/[.,]/g, ''), 10) : 0;
-  if (!amount) return showToast('Nominal tidak terdeteksi dari teks notifikasi.');
-
-  const isIncome = /(masuk|diterima|transfer dari|top up|refund)/i.test(text);
-  const merchantMatch = text.match(/(?:ke|di|dari)\s+([A-Za-z0-9\s]+?)(?:\s+berhasil|\s+sebesar|$)/i);
-  const title = merchantMatch ? merchantMatch[1].trim() : (isIncome ? `Dana Masuk (${wallet.name})` : `Pembayaran ${wallet.name}`);
-
-  await addTransaction({
-    title, amount, type: isIncome ? 'income' : 'expense',
-    walletId: wallet.id, category: isIncome ? 'Gaji / Transfer' : 'Lainnya',
-    status: 'Lunas', source: 'Auto-Detect'
-  });
-
-  showToast(`Terdeteksi: ${isIncome ? '+' : '-'}${formatRupiah(amount)} • ${title}`);
-}
-
-// ===================================================
-// 7. OPERASI TRANSAKSI & REVERSAL SALDO
+// 6. OPERASI TRANSAKSI & REVERSAL SALDO
 // ===================================================
 async function addTransaction({ title, amount, type, walletId, category, status = 'Lunas', source = 'Manual' }) {
   const wallet = state.wallets.find(w => w.id === walletId);
@@ -315,8 +280,16 @@ async function addTransaction({ title, amount, type, walletId, category, status 
     wallet.balance += type === 'income' ? amount : -amount;
   }
   state.transactions.unshift({
-    id: Date.now(), title, amount, type, walletId, category, status, source,
-    date: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+    id: Date.now(),
+    title,
+    amount,
+    type,
+    walletId,
+    category,
+    status,
+    source,
+    date: new Date().toLocaleDateString('id-ID', { day: '2-digit', month: 'short' }) + ', ' +
+          new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
   });
   await saveToFirestore();
   render();
@@ -329,7 +302,7 @@ async function confirmDraft(txId) {
   if (wallet) wallet.balance -= tx.amount;
   tx.status = 'Lunas';
   await saveToFirestore();
-  showToast(`Draft ${tx.title} dikonfirmasi Lunas!`);
+  showToast(`Transaksi ${tx.title} dikonfirmasi Lunas!`);
 }
 
 async function deleteTransaction(txId) {
@@ -342,21 +315,27 @@ async function deleteTransaction(txId) {
   }
   state.transactions.splice(idx, 1);
   await saveToFirestore();
-  showToast('Transaksi dihapus & saldo dikembalikan.');
+  showToast('Transaksi dihapus & saldo disesuaikan.');
 }
 
 // ===================================================
-// 8. NAVIGASI & RENDER VIEW
+// 7. NAVIGASI & RENDER VIEW
 // ===================================================
 async function switchTab(tab) {
   if (state.currentTab === 'scan' && tab !== 'scan') {
     await stopQRScanner();
   }
   state.currentTab = tab;
-  const titles = { home: 'Beranda', history: 'Riwayat Transaksi', scan: 'Scan QRIS', integrations: 'Integrasi & Listener' };
+  const titles = {
+    home: 'Beranda',
+    history: 'Riwayat Transaksi',
+    scan: 'Scan QRIS',
+    integrations: 'Dompet & Rekening',
+    settings: 'Akun'
+  };
   document.getElementById('header-title').innerText = titles[tab] || 'DompetScan';
 
-  ['home', 'history', 'integrations'].forEach(t => {
+  ['home', 'history', 'integrations', 'settings'].forEach(t => {
     const el = document.getElementById(`nav-${t}`);
     if (!el) return;
     el.className = `nav-btn flex flex-col items-center gap-1 p-2 ${t === tab ? 'text-indigo-600' : 'text-slate-400'}`;
@@ -372,23 +351,27 @@ function render() {
     main.innerHTML = renderScan();
     setTimeout(startQRScanner, 150);
   } else if (state.currentTab === 'integrations') main.innerHTML = renderIntegrations();
+  else if (state.currentTab === 'settings') main.innerHTML = renderSettings();
   lucide.createIcons();
 }
 
 function renderHome() {
   const totalBalance = state.wallets.reduce((sum, w) => sum + w.balance, 0);
-  const recent = state.transactions.slice(0, 4);
+  const recent = state.transactions.slice(0, 5);
 
   return `
     <div class="space-y-5">
       <div class="bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 text-white p-5 rounded-3xl shadow-lg">
         <p class="text-xs text-slate-300">Total Saldo Gabungan</p>
         <h2 class="text-3xl font-extrabold mt-1">${formatRupiah(totalBalance)}</h2>
-        <p class="text-[11px] text-slate-400 mt-1">${state.wallets.length} e-wallet / m-banking terhubung</p>
+        <p class="text-[11px] text-slate-400 mt-1">${state.wallets.length} e-wallet / rekening terhubung</p>
       </div>
 
       <div>
-        <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2.5">Dompet & M-Banking Terhubung</h3>
+        <div class="flex justify-between items-center mb-2.5">
+          <h3 class="text-xs font-bold text-slate-500 uppercase tracking-wider">Dompet & Rekening</h3>
+          <button onclick="window.switchTab('integrations')" class="text-xs font-semibold text-indigo-600">Kelola</button>
+        </div>
         ${state.wallets.length ? `
           <div class="flex gap-3 overflow-x-auto no-scrollbar pb-1">
             ${state.wallets.map(w => `
@@ -401,8 +384,8 @@ function renderHome() {
           </div>
         ` : `
           <div class="bg-white border border-dashed border-slate-300 rounded-2xl p-4 text-center space-y-2">
-            <p class="text-xs text-slate-500">Belum ada e-wallet atau m-banking yang terhubung.</p>
-            <button onclick="window.switchTab('integrations')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Hubungkan Sekarang</button>
+            <p class="text-xs text-slate-500">Belum ada e-wallet atau rekening yang ditambahkan.</p>
+            <button onclick="window.switchTab('integrations')" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">+ Tambah Dompet</button>
           </div>
         `}
       </div>
@@ -413,7 +396,7 @@ function renderHome() {
           <button onclick="window.switchTab('history')" class="text-xs font-semibold text-indigo-600">Lihat Semua</button>
         </div>
         <div class="space-y-2.5">
-          ${recent.length ? recent.map(tx => transactionItemHTML(tx)).join('') : '<p class="text-center text-xs text-slate-400 py-6 bg-white rounded-2xl border border-slate-100">Belum ada transaksi. Tambah manual (+) atau scan QRIS.</p>'}
+          ${recent.length ? recent.map(tx => transactionItemHTML(tx)).join('') : '<p class="text-center text-xs text-slate-400 py-6 bg-white rounded-2xl border border-slate-100">Belum ada transaksi. Tekan tombol (+) untuk mencatat atau scan QRIS.</p>'}
         </div>
       </div>
     </div>
@@ -458,7 +441,7 @@ function transactionItemHTML(tx, showActions = false) {
         </div>
         <div class="min-w-0">
           <p class="text-sm font-bold text-slate-800 truncate">${tx.title}</p>
-          <p class="text-[11px] text-slate-400">${wallet ? wallet.name : tx.walletId} • ${tx.source} ${tx.status === 'Draft' ? '<span class="text-amber-600 font-bold">(Draft)</span>' : ''}</p>
+          <p class="text-[11px] text-slate-400">${wallet ? wallet.name : 'Dompet Dihapus'} • ${tx.source} ${tx.status === 'Draft' ? '<span class="text-amber-600 font-bold">(Draft)</span>' : ''}</p>
         </div>
       </div>
       <div class="text-right shrink-0">
@@ -482,24 +465,9 @@ function renderScan() {
         <p id="camera-status" class="text-[11px] text-slate-300 text-center pb-1">Memulai kamera...</p>
       </div>
 
-      <button onclick="window.restartCamera()" class="w-full py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100">
+      <button onclick="window.restartCamera()" class="w-full py-2.5 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100">
         Nyalakan Ulang Kamera
       </button>
-
-      <div class="space-y-2">
-        <p class="text-xs font-bold text-slate-500">Atau Pilih Simulasi QRIS:</p>
-        <div class="flex flex-wrap gap-2">
-          ${presetQRIS.map(p => `
-            <button onclick="window.applyQRIS('${p.qris}')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-indigo-500">${p.label}</button>
-          `).join('')}
-        </div>
-      </div>
-
-      <div class="bg-white p-4 rounded-2xl border border-slate-100 space-y-3">
-        <label class="text-xs font-bold text-slate-600">String QRIS (EMVCo TLV)</label>
-        <input id="qris-raw" type="text" placeholder="000201010212..." class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs font-mono" />
-        <button onclick="window.applyQRIS(document.getElementById('qris-raw').value)" class="w-full py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold hover:bg-slate-200">Parse String QRIS</button>
-      </div>
 
       <div id="qris-result" class="hidden bg-indigo-50 border border-indigo-100 p-4 rounded-2xl space-y-3"></div>
     </div>
@@ -509,81 +477,69 @@ function renderScan() {
 function renderIntegrations() {
   return `
     <div class="space-y-4">
-      <div class="bg-white p-4 rounded-2xl border border-slate-100 flex justify-between items-center">
-        <div>
-          <p class="text-sm font-bold text-slate-800">Notification Listener</p>
-          <p class="text-xs text-slate-400">Auto-detect mutasi masuk & keluar</p>
-        </div>
-        <button onclick="window.toggleListener()" class="px-3 py-1.5 rounded-full text-xs font-bold ${state.listenerEnabled ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-500'}">
-          ${state.listenerEnabled ? 'Aktif' : 'Nonaktif'}
-        </button>
-      </div>
-
       <div class="bg-white p-4 rounded-2xl border border-slate-100 space-y-2.5">
-        <p class="text-xs font-bold text-slate-500 uppercase">Hubungkan E-Wallet / M-Banking</p>
-        <input id="new-wallet-name" type="text" placeholder="Nama (contoh: ShopeePay, BCA, SeaBank)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+        <p class="text-xs font-bold text-slate-500 uppercase">Tambah E-Wallet / Rekening</p>
+        <input id="new-wallet-name" type="text" placeholder="Nama (contoh: GoPay, BCA, ShopeePay, SeaBank)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs" />
         <div class="grid grid-cols-2 gap-2">
-          <select id="new-wallet-type" class="px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white">
+          <select id="new-wallet-type" class="px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-white">
             <option value="E-Wallet">E-Wallet</option>
             <option value="M-Banking">M-Banking</option>
             <option value="Bank Digital">Bank Digital</option>
+            <option value="Tunai">Tunai</option>
           </select>
-          <input id="new-wallet-balance" type="number" placeholder="Saldo saat ini (Rp)" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+          <input id="new-wallet-balance" type="number" placeholder="Saldo saat ini (Rp)" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-xs" />
         </div>
-        <button onclick="window.addUserWallet()" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">+ Tambah Integrasi</button>
+        <button onclick="window.addUserWallet()" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">+ Tambah Dompet</button>
       </div>
 
       <div class="bg-white p-4 rounded-2xl border border-slate-100 space-y-3">
-        <p class="text-xs font-bold text-slate-500 uppercase">Terhubung (${state.wallets.length})</p>
+        <p class="text-xs font-bold text-slate-500 uppercase">Daftar Dompet (${state.wallets.length})</p>
         ${state.wallets.length ? state.wallets.map(w => `
-          <div class="flex justify-between items-center py-1.5 border-b border-slate-50 last:border-0">
+          <div class="flex justify-between items-center py-2 border-b border-slate-50 last:border-0">
             <div>
               <p class="text-sm font-semibold text-slate-700">${w.name}</p>
               <p class="text-[11px] text-slate-400">${w.type} • ${formatRupiah(w.balance)}</p>
             </div>
-            <div class="flex items-center gap-2">
-              <button onclick="window.toggleWallet('${w.id}')" class="w-10 h-5 rounded-full p-0.5 transition ${w.enabled ? 'bg-indigo-600' : 'bg-slate-200'}">
-                <div class="w-4 h-4 rounded-full bg-white shadow transform transition ${w.enabled ? 'translate-x-5' : 'translate-x-0'}"></div>
-              </button>
-              <button onclick="window.removeUserWallet('${w.id}')" class="text-[11px] font-bold text-rose-500">Hapus</button>
-            </div>
+            <button onclick="window.removeUserWallet('${w.id}')" class="text-[11px] font-bold text-rose-500 hover:underline">Hapus</button>
           </div>
-        `).join('') : '<p class="text-xs text-slate-400 text-center py-2">Belum ada aplikasi yang Anda tambahkan.</p>'}
-      </div>
-
-      <div class="bg-white p-4 rounded-2xl border border-slate-100 space-y-2.5">
-        <p class="text-xs font-bold text-slate-500 uppercase">Tes Parser Notifikasi Kustom</p>
-        <input id="custom-notif-text" type="text" placeholder="Contoh: Pembayaran Rp35.000 ke Indomaret berhasil" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
-        <button onclick="window.simNotif(document.getElementById('custom-notif-text').value, state.wallets[0]?.id)" class="w-full py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Uji Deteksi Notifikasi</button>
+        `).join('') : '<p class="text-xs text-slate-400 text-center py-3">Belum ada e-wallet atau rekening yang ditambahkan.</p>'}
       </div>
     </div>
   `;
 }
 
+function renderSettings() {
+  const email = currentUser ? currentUser.email : '-';
+  const name = currentUser && currentUser.displayName ? currentUser.displayName : 'Pengguna DompetScan';
+  return `
+    <div class="space-y-4">
+      <div class="bg-white p-5 rounded-2xl border border-slate-100 flex items-center gap-3.5">
+        <div class="w-12 h-12 rounded-2xl bg-indigo-100 text-indigo-600 flex items-center justify-center font-extrabold text-lg">
+          ${name.charAt(0).toUpperCase()}
+        </div>
+        <div class="min-w-0">
+          <p class="text-sm font-bold text-slate-800 truncate">${name}</p>
+          <p class="text-xs text-slate-400 truncate">${email}</p>
+        </div>
+      </div>
+
+      <button onclick="window.logoutUser()" class="w-full py-3 rounded-xl bg-rose-50 text-rose-600 font-bold text-xs border border-rose-100 hover:bg-rose-100 transition">
+        Keluar dari Akun
+      </button>
+    </div>
+  `;
+}
+
 // ===================================================
-// 9. MODAL MANUAL & EXPOSE FUNGSI KE GLOBAL WINDOW
+// 8. MODAL MANUAL & EXPOSE FUNGSI KE GLOBAL WINDOW
 // ===================================================
 document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.onclick = () => switchTab(btn.dataset.tab);
 });
 
-document.getElementById('btn-quick-notif').onclick = () => {
-  if (!state.wallets.length) {
-    showToast('Hubungkan e-wallet atau m-banking dulu di tab Integrasi.');
-    return switchTab('integrations');
-  }
-  const target = state.wallets[0].id;
-  const samples = [
-    'Pembayaran Rp24.000 ke Janji Jiwa berhasil',
-    'Dana masuk sebesar Rp250.000 dari Budi berhasil',
-    'Pembayaran Rp18.500 di Parkir & Tol berhasil'
-  ];
-  parseNotificationText(samples[Math.floor(Math.random() * samples.length)], target);
-};
-
 document.getElementById('btn-open-manual').onclick = () => {
   if (!state.wallets.length) {
-    showToast('Hubungkan e-wallet atau m-banking dulu di tab Integrasi.');
+    showToast('Tambahkan e-wallet atau rekening dulu di tab Dompet.');
     return switchTab('integrations');
   }
   document.getElementById('manual-wallet').innerHTML = state.wallets.map(w => `<option value="${w.id}">${w.name}</option>`).join('');
@@ -608,79 +564,89 @@ document.getElementById('btn-save-manual').onclick = async () => {
   if (!title || !amount) return showToast('Lengkapi nama transaksi dan nominal.');
   await addTransaction({ title, amount, type: state.manualType, walletId, category, status: 'Lunas', source: 'Manual' });
   document.getElementById('manual-modal').classList.add('hidden');
-  showToast('Transaksi manual berhasil disimpan.');
+  document.getElementById('manual-title').value = '';
+  document.getElementById('manual-amount').value = '';
+  showToast('Transaksi berhasil disimpan.');
 };
 
 window.switchTab = switchTab;
 window.restartCamera = startQRScanner;
-window.simNotif = parseNotificationText;
 window.confirmDraft = confirmDraft;
 window.deleteTx = deleteTransaction;
 window.setFilter = (f) => { state.historyFilter = f; render(); };
-window.toggleListener = async () => { state.listenerEnabled = !state.listenerEnabled; await saveToFirestore(); };
-window.toggleWallet = async (id) => {
-  const w = state.wallets.find(x => x.id === id);
-  if (w) { w.enabled = !w.enabled; await saveToFirestore(); }
+window.logoutUser = async () => {
+  await stopQRScanner();
+  await signOut(auth);
+  showToast('Anda berhasil keluar.');
 };
 window.addUserWallet = async () => {
   const name = document.getElementById('new-wallet-name').value.trim();
   const type = document.getElementById('new-wallet-type').value;
   const balance = parseInt(document.getElementById('new-wallet-balance').value, 10) || 0;
-  if (!name) return showToast('Masukkan nama e-wallet atau m-banking.');
+  if (!name) return showToast('Masukkan nama e-wallet atau rekening.');
 
   const colorMap = {
     'E-Wallet': 'from-sky-500 to-indigo-600',
     'M-Banking': 'from-blue-800 to-slate-900',
-    'Bank Digital': 'from-emerald-600 to-teal-700'
+    'Bank Digital': 'from-emerald-600 to-teal-700',
+    'Tunai': 'from-amber-500 to-orange-600'
   };
 
   state.wallets.push({
     id: name.toLowerCase().replace(/[^a-z0-9]/g, '') + '_' + Date.now(),
-    name, type, balance,
-    color: colorMap[type] || 'from-slate-700 to-slate-900',
-    enabled: true
+    name,
+    type,
+    balance,
+    color: colorMap[type] || 'from-slate-700 to-slate-900'
   });
 
   await saveToFirestore();
-  showToast(`${name} berhasil dihubungkan!`);
+  showToast(`${name} berhasil ditambahkan!`);
 };
 window.removeUserWallet = async (id) => {
   state.wallets = state.wallets.filter(w => w.id !== id);
   await saveToFirestore();
-  showToast('Integrasi dompet/bank dihapus.');
+  showToast('Dompet/rekening dihapus.');
 };
 window.applyQRIS = (raw) => {
   if (!raw) return;
-  document.getElementById('qris-raw').value = raw;
   const parsed = parseEMVCo(raw);
   const resDiv = document.getElementById('qris-result');
   resDiv.classList.remove('hidden');
   resDiv.innerHTML = `
     <div class="text-xs space-y-1">
-      <p><span class="text-slate-500">Merchant (Tag 59):</span> <strong class="text-slate-800">${parsed.merchant}</strong></p>
-      <p><span class="text-slate-500">Kota (Tag 60):</span> <strong class="text-slate-800">${parsed.city}</strong></p>
-      <p><span class="text-slate-500">Nominal (Tag 54):</span> <strong class="text-indigo-700">${parsed.amount ? formatRupiah(parsed.amount) : 'QRIS Statis (Isi Manual)'}</strong></p>
+      <p><span class="text-slate-500">Merchant:</span> <strong class="text-slate-800">${parsed.merchant}</strong></p>
+      <p><span class="text-slate-500">Kota:</span> <strong class="text-slate-800">${parsed.city}</strong></p>
+      <p><span class="text-slate-500">Nominal:</span> <strong class="text-indigo-700">${parsed.amount ? formatRupiah(parsed.amount) : 'QRIS Statis (Isi Manual)'}</strong></p>
     </div>
     <input id="qris-amount-input" type="number" value="${parsed.amount || ''}" placeholder="Masukkan nominal (Rp)" class="w-full px-3 py-2 rounded-xl border border-indigo-200 text-xs bg-white" />
     ${state.wallets.length ? `
       <select id="qris-wallet-select" class="w-full px-3 py-2 rounded-xl border border-indigo-200 text-xs bg-white">
-        ${state.wallets.map(w => `<option value="${w.id}">Arahkan ke ${w.name}</option>`).join('')}
+        ${state.wallets.map(w => `<option value="${w.id}">Bayar dengan ${w.name}</option>`).join('')}
       </select>
-      <button onclick="window.saveQRISDraft('${parsed.merchant}')" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Simpan Draft & Buka E-Wallet</button>
+      <button onclick="window.saveQRISDraft('${parsed.merchant.replace(/'/g, "\\'")}')" class="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">Simpan Draft Transaksi</button>
     ` : `
-      <button onclick="window.switchTab('integrations')" class="w-full py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold">Hubungkan E-Wallet Dulu</button>
+      <button onclick="window.switchTab('integrations')" class="w-full py-2.5 rounded-xl bg-amber-500 text-white text-xs font-bold">Tambah Dompet Dulu</button>
     `}
   `;
 };
 window.saveQRISDraft = async (merchant) => {
   if (!state.wallets.length) {
-    showToast('Hubungkan e-wallet atau m-banking dulu di tab Integrasi.');
+    showToast('Tambahkan e-wallet atau rekening dulu di tab Dompet.');
     return switchTab('integrations');
   }
   const amount = parseInt(document.getElementById('qris-amount-input').value, 10) || 0;
   const walletId = document.getElementById('qris-wallet-select').value;
   if (!amount) return showToast('Masukkan nominal pembayaran terlebih dahulu.');
-  await addTransaction({ title: merchant, amount, type: 'expense', walletId, category: 'Belanja', status: 'Draft', source: 'QRIS Scan' });
-  showToast('Draft disimpan! Membuka aplikasi tujuan...');
+  await addTransaction({
+    title: merchant,
+    amount,
+    type: 'expense',
+    walletId,
+    category: 'Belanja',
+    status: 'Draft',
+    source: 'QRIS Scan'
+  });
+  showToast('Draft transaksi QRIS disimpan!');
   switchTab('history');
 };
