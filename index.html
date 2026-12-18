@@ -3,41 +3,56 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>DompetScan - Catatan Keuangan & QRIS Launcher</title>
-  <!-- Tailwind CSS -->
+  <title>DompetScan - Pengelola Keuangan</title>
+  <link rel="manifest" href="manifest.json" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Lucide Icons -->
   <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- Library Kamera QRIS Asli -->
-  <script src="https://unpkg.com/html5-qrcode"></script>
-  <!-- Google Fonts: Plus Jakarta Sans -->
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <!-- CSS Kustom -->
   <link rel="stylesheet" href="style.css" />
 </head>
-<body class="bg-slate-900 flex justify-center items-center min-h-screen">
+<body class="bg-slate-900 flex justify-center min-h-screen">
 
-  <div class="w-full max-w-[430px] h-[100dvh] sm:h-[850px] bg-slate-50 sm:rounded-[32px] shadow-2xl overflow-hidden flex flex-col relative">
+  <!-- LAYAR BLOKIR & PANDUAN INSTALL (Muncul jika belum terinstall atau dibuka di PC) -->
+  <div id="install-gate" class="hidden fixed inset-0 bg-slate-900 text-white z-[100] flex flex-col items-center justify-center p-6 text-center">
+    <div class="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center shadow-lg shadow-indigo-500/30 mb-5">
+      <i data-lucide="smartphone" class="w-8 h-8 text-white"></i>
+    </div>
+    <h2 id="gate-title" class="text-xl font-extrabold">Install DompetScan di HP</h2>
+    <p id="gate-desc" class="text-xs text-slate-300 mt-2 max-w-xs leading-relaxed">
+      DompetScan dirancang khusus sebagai aplikasi terinstall di smartphone agar dapat memantau keuangan kapanpun, termasuk saat offline.
+    </p>
+    <button id="btn-install-pwa" class="hidden mt-6 px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm shadow-lg shadow-indigo-600/30 transition">
+      Install Aplikasi Sekarang
+    </button>
+    <div id="ios-hint" class="hidden mt-6 bg-white/10 border border-white/10 rounded-2xl p-4 text-left text-xs text-slate-200 max-w-xs space-y-1.5">
+      <p class="font-bold text-white">Pengguna iPhone / iPad:</p>
+      <p>1. Ketuk ikon <strong>Bagikan (Share)</strong> di bawah Safari.</p>
+      <p>2. Pilih <strong>Tambahkan ke Layar Utama (Add to Home Screen)</strong>.</p>
+      <p>3. Buka DompetScan dari ikon di layar utama Anda.</p>
+    </div>
+  </div>
 
-    <!-- ===================================== -->
-    <!-- HALAMAN LOGIN / REGISTER (AUTH VIEW)  -->
-    <!-- ===================================== -->
+  <!-- APLIKASI UTAMA (Hanya terbuka di HP yang sudah terinstall) -->
+  <div id="app-wrapper" class="w-full max-w-[430px] h-[100dvh] bg-slate-50 flex flex-col relative overflow-hidden">
+
+    <!-- HALAMAN LOGIN / REGISTER -->
     <div id="auth-screen" class="flex-1 flex flex-col justify-center px-6 py-8 bg-white z-30">
       <div class="text-center mb-8">
         <div class="w-16 h-16 bg-indigo-600 rounded-2xl mx-auto flex items-center justify-center shadow-lg shadow-indigo-200 mb-4">
-          <i data-lucide="qr-code" class="w-8 h-8 text-white"></i>
+          <i data-lucide="wallet" class="w-8 h-8 text-white"></i>
         </div>
         <h1 class="text-2xl font-extrabold text-slate-900">DompetScan</h1>
-        <p class="text-xs text-slate-400 mt-1">Catat keuangan otomatis & scan QRIS dalam satu aplikasi</p>
+        <p class="text-xs text-slate-400 mt-1">Kelola sumber keuangan, arus kas & anggaran (Online & Offline)</p>
       </div>
 
-      <!-- Tab Switch Login / Daftar -->
       <div class="grid grid-cols-2 bg-slate-100 p-1 rounded-xl mb-5">
         <button id="tab-login" class="py-2 rounded-lg text-xs font-bold bg-white text-indigo-600 shadow-sm transition">Masuk</button>
         <button id="tab-register" class="py-2 rounded-lg text-xs font-bold text-slate-500 transition">Daftar Akun</button>
       </div>
 
-      <!-- Form Email & Password -->
       <form id="auth-form" class="space-y-3.5">
         <div id="name-field" class="hidden">
           <label class="text-[11px] font-bold text-slate-500 ml-1">Nama Lengkap</label>
@@ -51,9 +66,7 @@
           <label class="text-[11px] font-bold text-slate-500 ml-1">Password</label>
           <input id="auth-password" type="password" required minlength="6" placeholder="Minimal 6 karakter" class="w-full mt-1 px-4 py-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-500" />
         </div>
-
         <p id="auth-error" class="hidden text-xs text-rose-600 bg-rose-50 border border-rose-100 rounded-xl px-3 py-2"></p>
-
         <button id="auth-submit-btn" type="submit" class="w-full py-3.5 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 transition shadow-md shadow-indigo-100">
           Masuk ke DompetScan
         </button>
@@ -69,57 +82,40 @@
         <i data-lucide="globe" class="w-4 h-4 text-indigo-600"></i>
         Lanjutkan dengan Google
       </button>
-
-      <p class="text-[10px] text-slate-400 text-center mt-6">
-        Setiap akun memiliki ruang data terpisah di Cloud Firestore.
-      </p>
     </div>
 
-    <!-- ===================================== -->
-    <!-- APLIKASI UTAMA (SETELAH LOGIN)        -->
-    <!-- ===================================== -->
+    <!-- KONTEN UTAMA -->
     <div id="main-app" class="hidden flex-1 flex flex-col relative overflow-hidden">
-
-      <!-- Header Dinamis + Info User -->
       <header class="bg-white px-5 pt-5 pb-3.5 border-b border-slate-100 flex justify-between items-center z-10">
         <div class="min-w-0">
-          <p id="user-badge" class="text-[11px] font-semibold text-indigo-600 truncate max-w-[200px]">Memuat akun...</p>
+          <p id="user-badge" class="text-[11px] font-semibold text-indigo-600 truncate max-w-[210px]">Memuat...</p>
           <h1 id="header-title" class="text-lg font-extrabold text-slate-800">Beranda</h1>
         </div>
-        <div class="flex items-center gap-2">
-          <button id="btn-open-manual" title="Tambah Manual" class="w-9 h-9 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center hover:bg-indigo-100 transition">
-            <i data-lucide="plus" class="w-5 h-5"></i>
-          </button>
-          <button id="btn-logout" title="Keluar" class="w-9 h-9 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center hover:bg-rose-100 transition">
-            <i data-lucide="log-out" class="w-4 h-4"></i>
-          </button>
-        </div>
+        <button id="btn-open-manual" title="Catat Transaksi" class="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center hover:bg-indigo-700 shadow-md shadow-indigo-100 transition">
+          <i data-lucide="plus" class="w-5 h-5"></i>
+        </button>
       </header>
 
-      <!-- Konten Utama -->
+      <div id="offline-banner" class="hidden bg-amber-500 text-white text-[11px] font-bold text-center py-1 px-3 z-10">
+        Mode Offline — Data tersimpan lokal & otomatis sinkron saat online
+      </div>
+
       <main id="main-content" class="flex-1 overflow-y-auto no-scrollbar pb-24 px-4 pt-4"></main>
 
-<!-- Bottom Navigation Bar (Tanpa Tombol Tes Notif Dummy) -->
+      <!-- Bottom Navigation -->
       <nav class="bg-white border-t border-slate-100 px-3 py-2 flex justify-around items-center absolute bottom-0 left-0 right-0 z-20">
         <button data-tab="home" id="nav-home" class="nav-btn flex flex-col items-center gap-1 p-2 text-indigo-600">
           <i data-lucide="home" class="w-5 h-5"></i>
           <span class="text-[10px] font-semibold">Beranda</span>
         </button>
-
         <button data-tab="history" id="nav-history" class="nav-btn flex flex-col items-center gap-1 p-2 text-slate-400">
           <i data-lucide="receipt" class="w-5 h-5"></i>
           <span class="text-[10px] font-semibold">Riwayat</span>
         </button>
-
-        <button data-tab="scan" class="nav-btn relative -top-5 bg-indigo-600 text-white w-14 h-14 rounded-2xl shadow-lg shadow-indigo-200 flex items-center justify-center hover:bg-indigo-700 transition active:scale-95">
-          <i data-lucide="qr-code" class="w-7 h-7"></i>
-        </button>
-
-        <button data-tab="integrations" id="nav-integrations" class="nav-btn flex flex-col items-center gap-1 p-2 text-slate-400">
+        <button data-tab="wallets" id="nav-wallets" class="nav-btn flex flex-col items-center gap-1 p-2 text-slate-400">
           <i data-lucide="wallet" class="w-5 h-5"></i>
           <span class="text-[10px] font-semibold">Dompet</span>
         </button>
-
         <button data-tab="settings" id="nav-settings" class="nav-btn flex flex-col items-center gap-1 p-2 text-slate-400">
           <i data-lucide="user" class="w-5 h-5"></i>
           <span class="text-[10px] font-semibold">Akun</span>
@@ -135,18 +131,19 @@
       <div id="toast-message" class="flex-1"></div>
     </div>
 
-    <!-- Modal Tambah Transaksi Manual -->
+    <!-- Modal Catat Transaksi -->
     <div id="manual-modal" class="hidden absolute inset-0 bg-slate-900/50 backdrop-blur-sm z-40 flex items-end">
       <div class="bg-white w-full rounded-t-3xl p-5 space-y-4">
         <div class="flex justify-between items-center">
-          <h3 class="font-bold text-slate-800">Tambah Transaksi Manual</h3>
+          <h3 class="font-bold text-slate-800">Catat Transaksi</h3>
           <button id="btn-close-manual" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-5 h-5"></i></button>
         </div>
-        <div class="grid grid-cols-2 gap-2">
-          <button id="btn-type-expense" class="py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">Pengeluaran</button>
-          <button id="btn-type-income" class="py-2 rounded-xl text-xs font-bold bg-slate-50 text-slate-500 border border-slate-200">Pemasukan</button>
+        <div class="grid grid-cols-3 gap-2">
+          <button id="btn-type-expense" class="py-2 rounded-xl text-xs font-bold bg-rose-50 text-rose-600 border border-rose-200">Keluar</button>
+          <button id="btn-type-income" class="py-2 rounded-xl text-xs font-bold bg-slate-50 text-slate-500 border border-slate-200">Masuk</button>
+          <button id="btn-type-transfer" class="py-2 rounded-xl text-xs font-bold bg-slate-50 text-slate-500 border border-slate-200">Transfer</button>
         </div>
-        <input id="manual-title" type="text" placeholder="Nama transaksi / merchant" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-500" />
+        <input id="manual-title" type="text" placeholder="Keterangan (misal: Makan siang, Gaji)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-500" />
         <input id="manual-amount" type="number" placeholder="Nominal (Rp)" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-indigo-500" />
         <div class="grid grid-cols-2 gap-2">
           <select id="manual-wallet" class="px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-white"></select>
@@ -155,17 +152,16 @@
             <option value="Belanja">Belanja</option>
             <option value="Transport">Transport</option>
             <option value="Tagihan">Tagihan</option>
-            <option value="Gaji / Transfer">Gaji / Transfer</option>
+            <option value="Gaji / Pemasukan">Gaji / Pemasukan</option>
             <option value="Lainnya">Lainnya</option>
           </select>
+          <select id="manual-target-wallet" class="hidden px-3 py-2.5 rounded-xl border border-slate-200 text-xs bg-white"></select>
         </div>
         <button id="btn-save-manual" class="w-full py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm hover:bg-indigo-700 transition">Simpan Transaksi</button>
       </div>
     </div>
-
   </div>
 
-  <!-- Firebase & Logika Aplikasi (ES Module) -->
   <script type="module" src="app.js"></script>
 </body>
 </html>
