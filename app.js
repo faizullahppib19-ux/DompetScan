@@ -20,12 +20,12 @@ import {
 // 1. KONFIGURASI FIREBASE (GANTI DENGAN PUNYA ANDA)
 // ===================================================
 const firebaseConfig = {
-  apiKey: "AIzaSyBKE5nvQ8UNw9DRwmLYbN6Ju0obO0BIbqM",
-  authDomain: "dompetscan.firebaseapp.com",
-  projectId: "dompetscan",
-  storageBucket: "dompetscan.firebasestorage.app",
-  messagingSenderId: "82832454372",
-  appId: "1:82832454372:web:ebc375bd99d9290265b2f1",
+  apiKey: "GANTI_DENGAN_API_KEY_ANDA",
+  authDomain: "GANTI_DENGAN_AUTH_DOMAIN_ANDA",
+  projectId: "GANTI_DENGAN_PROJECT_ID_ANDA",
+  storageBucket: "GANTI_DENGAN_STORAGE_BUCKET_ANDA",
+  messagingSenderId: "GANTI_DENGAN_MESSAGING_SENDER_ID_ANDA",
+  appId: "GANTI_DENGAN_APP_ID_ANDA"
 };
 
 const app = initializeApp(firebaseConfig);
@@ -34,24 +34,24 @@ const db = getFirestore(app);
 const googleProvider = new GoogleAuthProvider();
 
 // ===================================================
-// 2. STATE APLIKASI & DATA DEFAULT PENGGUNA BARU
+// 2. STATE APLIKASI & DATA DEFAULT BERSIH (SALDO Rp0)
 // ===================================================
 let currentUser = null;
 let unsubscribeDoc = null;
-let authMode = 'login'; // 'login' | 'register'
+let authMode = 'login';
+let html5QrCode = null;
+let isScanning = false;
 
 const defaultUserData = () => ({
   listenerEnabled: true,
   wallets: [
-    { id: 'gopay', name: 'GoPay', type: 'E-Wallet', balance: 450000, color: 'from-sky-500 to-blue-600', enabled: true },
-    { id: 'ovo', name: 'OVO', type: 'E-Wallet', balance: 185000, color: 'from-purple-600 to-indigo-700', enabled: true },
-    { id: 'dana', name: 'DANA', type: 'E-Wallet', balance: 320000, color: 'from-blue-500 to-cyan-500', enabled: true },
-    { id: 'bca', name: 'BCA Mobile', type: 'M-Banking', balance: 4250000, color: 'from-blue-800 to-blue-950', enabled: true },
-    { id: 'mandiri', name: "Livin' Mandiri", type: 'M-Banking', balance: 2100000, color: 'from-amber-500 to-orange-600', enabled: true }
+    { id: 'gopay', name: 'GoPay', type: 'E-Wallet', balance: 0, color: 'from-sky-500 to-blue-600', enabled: true },
+    { id: 'ovo', name: 'OVO', type: 'E-Wallet', balance: 0, color: 'from-purple-600 to-indigo-700', enabled: true },
+    { id: 'dana', name: 'DANA', type: 'E-Wallet', balance: 0, color: 'from-blue-500 to-cyan-500', enabled: true },
+    { id: 'bca', name: 'BCA Mobile', type: 'M-Banking', balance: 0, color: 'from-blue-800 to-blue-950', enabled: true },
+    { id: 'mandiri', name: "Livin' Mandiri", type: 'M-Banking', balance: 0, color: 'from-amber-500 to-orange-600', enabled: true }
   ],
-  transactions: [
-    { id: 1, title: 'Saldo Awal Akun', amount: 1500000, type: 'income', walletId: 'bca', category: 'Gaji / Transfer', status: 'Lunas', source: 'Sistem', date: 'Hari ini' }
-  ]
+  transactions: []
 });
 
 let state = {
@@ -69,7 +69,7 @@ function showToast(msg) {
   const toast = document.getElementById('toast');
   document.getElementById('toast-message').innerText = msg;
   toast.classList.remove('hidden');
-  setTimeout(() => toast.classList.add('hidden'), 3200);
+  setTimeout(() => toast.classList.add('hidden'), 3500);
 }
 
 // ===================================================
@@ -77,12 +77,17 @@ function showToast(msg) {
 // ===================================================
 async function saveToFirestore() {
   if (!currentUser) return;
-  const userRef = doc(db, "users", currentUser.uid);
-  await setDoc(userRef, {
-    listenerEnabled: state.listenerEnabled,
-    wallets: state.wallets,
-    transactions: state.transactions
-  }, { merge: true });
+  try {
+    const userRef = doc(db, "users", currentUser.uid);
+    await setDoc(userRef, {
+      listenerEnabled: state.listenerEnabled,
+      wallets: state.wallets,
+      transactions: state.transactions
+    }, { merge: true });
+  } catch (err) {
+    console.error("Firestore save error:", err);
+    showToast(`Gagal menyimpan data (${err.code}). Cek Firestore Rules.`);
+  }
 }
 
 onAuthStateChanged(auth, async (user) => {
@@ -98,24 +103,34 @@ onAuthStateChanged(auth, async (user) => {
     const userRef = doc(db, "users", user.uid);
     if (unsubscribeDoc) unsubscribeDoc();
 
-    unsubscribeDoc = onSnapshot(userRef, async (snapshot) => {
-      if (snapshot.exists()) {
-        const data = snapshot.data();
-        state.listenerEnabled = data.listenerEnabled ?? true;
-        state.wallets = data.wallets || defaultUserData().wallets;
-        state.transactions = data.transactions || [];
-      } else {
-        // Buat ruang data awal khusus untuk pengguna baru ini
-        const initial = defaultUserData();
-        state.listenerEnabled = initial.listenerEnabled;
-        state.wallets = initial.wallets;
-        state.transactions = initial.transactions;
-        await saveToFirestore();
+    unsubscribeDoc = onSnapshot(
+      userRef,
+      async (snapshot) => {
+        if (snapshot.exists()) {
+          const data = snapshot.data();
+          state.listenerEnabled = data.listenerEnabled ?? true;
+          state.wallets = data.wallets || defaultUserData().wallets;
+          state.transactions = data.transactions || [];
+        } else {
+          // Buat ruang data bersih (saldo Rp0) khusus untuk user baru
+          const initial = defaultUserData();
+          state.listenerEnabled = initial.listenerEnabled;
+          state.wallets = initial.wallets;
+          state.transactions = initial.transactions;
+          await saveToFirestore();
+        }
+        render();
+      },
+      (err) => {
+        console.error("Firestore read error:", err);
+        showToast(err.code === 'permission-denied'
+          ? 'Akses database ditolak! Pastikan Firestore Rules mengizinkan request.auth.uid == userId.'
+          : `Error database: ${err.code}`);
       }
-      render();
-    });
+    );
   } else {
     currentUser = null;
+    await stopQRScanner();
     if (unsubscribeDoc) { unsubscribeDoc(); unsubscribeDoc = null; }
     mainApp.classList.add('hidden');
     authScreen.classList.remove('hidden');
@@ -124,7 +139,7 @@ onAuthStateChanged(auth, async (user) => {
 });
 
 // ===================================================
-// 4. EVENT HANDLER LOGIN / REGISTER / LOGOUT
+// 4. LOGIN / REGISTER / LOGOUT
 // ===================================================
 const tabLogin = document.getElementById('tab-login');
 const tabRegister = document.getElementById('tab-register');
@@ -181,6 +196,7 @@ document.getElementById('google-login-btn').onclick = async () => {
 };
 
 document.getElementById('btn-logout').onclick = async () => {
+  await stopQRScanner();
   await signOut(auth);
   showToast('Anda berhasil keluar.');
 };
@@ -191,14 +207,59 @@ function translateAuthError(code) {
     'auth/email-already-in-use': 'Email sudah terdaftar. Silakan masuk.',
     'auth/weak-password': 'Password minimal 6 karakter.',
     'auth/invalid-email': 'Format email tidak valid.',
-    'auth/popup-closed-by-user': 'Login Google dibatalkan.'
+    'auth/unauthorized-domain': 'Domain ini belum diizinkan di Firebase Console > Authentication > Settings > Authorized domains.',
+    'auth/operation-not-allowed': 'Metode login ini belum diaktifkan di Firebase Console > Authentication > Sign-in method.',
+    'auth/popup-closed-by-user': 'Login Google dibatalkan.',
+    'permission-denied': 'Akses Firestore ditolak. Periksa Security Rules Anda.'
   };
-  return map[code] || `Terjadi kesalahan (${code}). Pastikan konfigurasi Firebase sudah benar.`;
+  return map[code] || `Terjadi kesalahan (${code}).`;
 }
 
 // ===================================================
-// 5. PARSER QRIS EMVCo (TAG-LENGTH-VALUE)
+// 5. KAMERA QRIS ASLI (HTML5-QRCODE) & PARSER EMVCo
 // ===================================================
+async function startQRScanner() {
+  const readerEl = document.getElementById('qr-reader');
+  const statusEl = document.getElementById('camera-status');
+  if (!readerEl || typeof Html5Qrcode === 'undefined') return;
+
+  await stopQRScanner();
+  try {
+    html5QrCode = new Html5Qrcode("qr-reader");
+    isScanning = true;
+    await html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 10, qrbox: { width: 200, height: 200 } },
+      (decodedText) => {
+        // Saat QRIS berhasil terbaca kamera
+        stopQRScanner();
+        window.applyQRIS(decodedText);
+        showToast('Kode QRIS berhasil dipindai!');
+      },
+      () => {} // Abaikan frame yang belum mendeteksi QR
+    );
+    if (statusEl) statusEl.innerText = 'Arahkan kamera ke kode QRIS';
+  } catch (err) {
+    isScanning = false;
+    console.warn('Camera error:', err);
+    if (statusEl) {
+      statusEl.innerText = 'Kamera tidak dapat diakses (izinkan kamera atau gunakan HTTPS/localhost). Anda tetap bisa menempel string QRIS di bawah.';
+    }
+  }
+}
+
+async function stopQRScanner() {
+  if (html5QrCode && isScanning) {
+    try {
+      await html5QrCode.stop();
+      html5QrCode.clear();
+    } catch (e) {
+      // Abaikan jika sudah berhenti
+    }
+    isScanning = false;
+  }
+}
+
 function parseEMVCo(qrString) {
   const result = { raw: qrString, merchant: 'Merchant Tidak Dikenal', city: '-', amount: 0 };
   let i = 0;
@@ -229,35 +290,22 @@ const presetQRIS = [
 // 6. NOTIFICATION LISTENER & REGEX PARSER
 // ===================================================
 async function parseNotificationText(text, walletId) {
-  if (!state.listenerEnabled) {
-    showToast('Auto-Detect sedang nonaktif di tab Integrasi.');
-    return;
-  }
+  if (!state.listenerEnabled) return showToast('Auto-Detect sedang nonaktif di tab Integrasi.');
   const wallet = state.wallets.find(w => w.id === walletId);
-  if (!wallet || !wallet.enabled) {
-    showToast(`Pemantauan untuk ${wallet ? wallet.name : 'aplikasi'} dimatikan.`);
-    return;
-  }
+  if (!wallet || !wallet.enabled) return showToast(`Pemantauan untuk ${wallet ? wallet.name : 'aplikasi'} dimatikan.`);
 
   const amountMatch = text.match(/Rp\s?([\d.,]+)/i);
   const amount = amountMatch ? parseInt(amountMatch[1].replace(/[.,]/g, ''), 10) : 0;
-  if (!amount) {
-    showToast('Nominal tidak terdeteksi dari teks notifikasi.');
-    return;
-  }
+  if (!amount) return showToast('Nominal tidak terdeteksi dari teks notifikasi.');
 
   const isIncome = /(masuk|diterima|transfer dari|top up|refund)/i.test(text);
   const merchantMatch = text.match(/(?:ke|di|dari)\s+([A-Za-z0-9\s]+?)(?:\s+berhasil|\s+sebesar|$)/i);
   const title = merchantMatch ? merchantMatch[1].trim() : (isIncome ? `Dana Masuk (${wallet.name})` : `Pembayaran ${wallet.name}`);
 
   await addTransaction({
-    title,
-    amount,
-    type: isIncome ? 'income' : 'expense',
-    walletId,
-    category: isIncome ? 'Gaji / Transfer' : 'Lainnya',
-    status: 'Lunas',
-    source: 'Auto-Detect'
+    title, amount, type: isIncome ? 'income' : 'expense',
+    walletId, category: isIncome ? 'Gaji / Transfer' : 'Lainnya',
+    status: 'Lunas', source: 'Auto-Detect'
   });
 
   showToast(`Terdeteksi: ${isIncome ? '+' : '-'}${formatRupiah(amount)} • ${title}`);
@@ -272,14 +320,7 @@ async function addTransaction({ title, amount, type, walletId, category, status 
     wallet.balance += type === 'income' ? amount : -amount;
   }
   state.transactions.unshift({
-    id: Date.now(),
-    title,
-    amount,
-    type,
-    walletId,
-    category,
-    status,
-    source,
+    id: Date.now(), title, amount, type, walletId, category, status, source,
     date: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
   });
   await saveToFirestore();
@@ -312,7 +353,10 @@ async function deleteTransaction(txId) {
 // ===================================================
 // 8. NAVIGASI & RENDER VIEW
 // ===================================================
-function switchTab(tab) {
+async function switchTab(tab) {
+  if (state.currentTab === 'scan' && tab !== 'scan') {
+    await stopQRScanner();
+  }
   state.currentTab = tab;
   const titles = { home: 'Beranda', history: 'Riwayat Transaksi', scan: 'Scan QRIS', integrations: 'Integrasi & Listener' };
   document.getElementById('header-title').innerText = titles[tab] || 'DompetScan';
@@ -329,8 +373,10 @@ function render() {
   const main = document.getElementById('main-content');
   if (state.currentTab === 'home') main.innerHTML = renderHome();
   else if (state.currentTab === 'history') main.innerHTML = renderHistory();
-  else if (state.currentTab === 'scan') main.innerHTML = renderScan();
-  else if (state.currentTab === 'integrations') main.innerHTML = renderIntegrations();
+  else if (state.currentTab === 'scan') {
+    main.innerHTML = renderScan();
+    setTimeout(startQRScanner, 150);
+  } else if (state.currentTab === 'integrations') main.innerHTML = renderIntegrations();
   lucide.createIcons();
 }
 
@@ -368,7 +414,7 @@ function renderHome() {
           <button onclick="window.switchTab('history')" class="text-xs font-semibold text-indigo-600">Lihat Semua</button>
         </div>
         <div class="space-y-2.5">
-          ${recent.map(tx => transactionItemHTML(tx)).join('')}
+          ${recent.length ? recent.map(tx => transactionItemHTML(tx)).join('') : '<p class="text-center text-xs text-slate-400 py-6 bg-white rounded-2xl border border-slate-100">Belum ada transaksi. Tambah manual (+) atau scan QRIS.</p>'}
         </div>
       </div>
     </div>
@@ -432,14 +478,18 @@ function transactionItemHTML(tx, showActions = false) {
 function renderScan() {
   return `
     <div class="space-y-4">
-      <div class="relative bg-slate-900 rounded-3xl h-48 overflow-hidden flex items-center justify-center">
-        <div class="w-36 h-36 border-2 border-indigo-400/70 rounded-2xl relative"></div>
-        <div class="scan-laser"></div>
-        <p class="absolute bottom-3 text-[11px] text-slate-300">Arahkan ke kode QRIS atau tempel string EMVCo</p>
+      <!-- Area Kamera Asli -->
+      <div class="bg-slate-900 rounded-3xl overflow-hidden p-2 space-y-2">
+        <div id="qr-reader" class="w-full rounded-2xl overflow-hidden"></div>
+        <p id="camera-status" class="text-[11px] text-slate-300 text-center pb-1">Memulai kamera...</p>
       </div>
 
+      <button onclick="window.restartCamera()" class="w-full py-2 rounded-xl bg-indigo-50 text-indigo-700 text-xs font-bold hover:bg-indigo-100">
+        Nyalakan Ulang Kamera
+      </button>
+
       <div class="space-y-2">
-        <p class="text-xs font-bold text-slate-500">Pilih Simulasi QRIS:</p>
+        <p class="text-xs font-bold text-slate-500">Atau Pilih Simulasi QRIS:</p>
         <div class="flex flex-wrap gap-2">
           ${presetQRIS.map(p => `
             <button onclick="window.applyQRIS('${p.qris}')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:border-indigo-500">${p.label}</button>
@@ -536,6 +586,7 @@ document.getElementById('btn-save-manual').onclick = async () => {
 };
 
 window.switchTab = switchTab;
+window.restartCamera = startQRScanner;
 window.simNotif = parseNotificationText;
 window.confirmDraft = confirmDraft;
 window.deleteTx = deleteTransaction;
