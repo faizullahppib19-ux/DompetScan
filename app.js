@@ -20,12 +20,12 @@ import {
 // 1. KONFIGURASI FIREBASE (GANTI DENGAN PUNYA ANDA)
 // ===================================================
 const firebaseConfig = {
-  apiKey: "GANTI_DENGAN_API_KEY_ANDA",
-  authDomain: "GANTI_DENGAN_AUTH_DOMAIN_ANDA",
-  projectId: "GANTI_DENGAN_PROJECT_ID_ANDA",
-  storageBucket: "GANTI_DENGAN_STORAGE_BUCKET_ANDA",
-  messagingSenderId: "GANTI_DENGAN_MESSAGING_SENDER_ID_ANDA",
-  appId: "GANTI_DENGAN_APP_ID_ANDA"
+  apiKey: "AIzaSyBKE5nvQ8UNw9DRwmLYbN6Ju0obO0BIbqM",
+  authDomain: "dompetscan.firebaseapp.com",
+  projectId: "dompetscan",
+  storageBucket: "dompetscan.firebasestorage.app",
+  messagingSenderId: "82832454372",
+  appId: "1:82832454372:web:ebc375bd99d9290265b2f1",
 };
 
 const app = initializeApp(firebaseConfig);
