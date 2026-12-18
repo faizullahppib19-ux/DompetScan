@@ -99,7 +99,7 @@
       <!-- Konten Utama -->
       <main id="main-content" class="flex-1 overflow-y-auto no-scrollbar pb-24 px-4 pt-4"></main>
 
-      <!-- Bottom Navigation Bar -->
+<!-- Bottom Navigation Bar (Tanpa Tombol Tes Notif Dummy) -->
       <nav class="bg-white border-t border-slate-100 px-3 py-2 flex justify-around items-center absolute bottom-0 left-0 right-0 z-20">
         <button data-tab="home" id="nav-home" class="nav-btn flex flex-col items-center gap-1 p-2 text-indigo-600">
           <i data-lucide="home" class="w-5 h-5"></i>
@@ -116,13 +116,13 @@
         </button>
 
         <button data-tab="integrations" id="nav-integrations" class="nav-btn flex flex-col items-center gap-1 p-2 text-slate-400">
-          <i data-lucide="bell-ring" class="w-5 h-5"></i>
-          <span class="text-[10px] font-semibold">Integrasi</span>
+          <i data-lucide="wallet" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">Dompet</span>
         </button>
 
-        <button id="btn-quick-notif" class="flex flex-col items-center gap-1 p-2 text-slate-400 hover:text-indigo-600">
-          <i data-lucide="zap" class="w-5 h-5"></i>
-          <span class="text-[10px] font-semibold">Tes Notif</span>
+        <button data-tab="settings" id="nav-settings" class="nav-btn flex flex-col items-center gap-1 p-2 text-slate-400">
+          <i data-lucide="user" class="w-5 h-5"></i>
+          <span class="text-[10px] font-semibold">Akun</span>
         </button>
       </nav>
     </div>
