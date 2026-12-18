@@ -1,0 +1,10 @@
+{
+  "name": "DompetScan - Pengelola Keuangan",
+  "short_name": "DompetScan",
+  "description": "Aplikasi pengelola keuangan pribadi multi-user yang dapat digunakan online & offline.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#4f46e5",
+  "orientation": "portrait"
+}
