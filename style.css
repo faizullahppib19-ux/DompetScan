@@ -1,0 +1,28 @@
+* {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes scanLaser {
+  0% { top: 8%; opacity: 0.9; }
+  50% { top: 88%; opacity: 1; }
+  100% { top: 8%; opacity: 0.9; }
+}
+
+.scan-laser {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  height: 2.5px;
+  background: linear-gradient(90deg, transparent, #6366f1, #a855f7, transparent);
+  box-shadow: 0 0 12px #6366f1;
+  animation: scanLaser 2.2s ease-in-out infinite;
+}
